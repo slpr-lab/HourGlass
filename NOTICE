@@ -1,0 +1,343 @@
+HourGlass-8B
+Copyright 2026 The HourGlass Authors
+
+This repository holds the code of the Hugging Face repository slpr-lab/HourGlass-8B
+(https://huggingface.co/slpr-lab/HourGlass-8B), and this is that repository's NOTICE. The files it names that
+are not here (the model weights, the tokenizer files, dfn3/, silero_vad/, hourglass-kernels/build/,
+assets/hourglass.svg and LICENSE-WEIGHTS) are in that repository; LICENSE-CODE is this repository's LICENSE.
+
+The code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE-CODE), except the
+portions whose file headers name another licence: the MIT License (faster-whisper and Silero VAD) in
+hourglass_audio.py, and the MIT License or Apache License 2.0 (DeepFilterNet) and the BSD 2-Clause License
+(torchaudio) in hourglass_denoise.py. The compiled file in hourglass-kernels/build/, which has no file
+header, also contains code compiled from the PyTorch and CUDA headers that its source includes, under their
+own licences (PyTorch's BSD 3-Clause notice is reproduced at the end of this file). The model weights are
+licensed under the HourGlass-8B Model License (see LICENSE-WEIGHTS).
+
+The entries below list the material this repository includes or adapts, and the methods it follows. Each
+entry names the source, its licence, what was taken and where it comes from. The licence notices that must
+travel with the included material are at the end of this file or in the files named there.
+
+
+Included or adapted material
+----------------------------
+
+Name: iLLaDA-8B-Base
+License: Apache License 2.0
+Taken: tokenizer.json, tokenizer_config.json and special_tokens_map.json, included unchanged. The model's
+  Transformer blocks and text embedding were initialised from this model's weights, and the blocks keep its
+  layer layout and parameter names (RMS norms, rotary embedding, grouped-query attention, gated feed-forward
+  layers) so that those weights load.
+Source: https://huggingface.co/GSAI-ML/iLLaDA-8B-Base
+
+Name: OmniVoice
+License: Apache License 2.0
+Copyright: Copyright 2026 Xiaomi Corp. (authors: Han Zhu)
+Taken: hourglass_text.py reproduces, unchanged and with their comments, the per-character duration weight
+  table and the Unicode block table of OmniVoice's rule-based duration estimator
+  (omnivoice/utils/duration.py); its _char_weight decides a character's weight in the same order as that
+  estimator, its proportional length estimate (the reference's weight per frame applied to the target) is
+  the estimator's, and its short-target length boost is the estimator's power-curve boost. compact_silence in
+  hourglass_audio.py follows the edge trim of OmniVoice's prompt preprocessing (omnivoice/utils/audio.py
+  and omnivoice/models/omnivoice.py): pydub's leading-silence detection at -50 dBFS, run from both ends on
+  a copy raised to RMS 0.1 when quieter, keeping 100 ms before and 200 ms after the sound. The per-level
+  audio embedding table with level offsets and the single output layer for all levels (hourglass_layers.py)
+  follow OmniVoice's model code; the shifted reveal schedule, the per-level score penalty and the guidance
+  formula (hourglass_sampler.py) follow its generation code. The text-to-speech training objective
+  (training_hourglass.py) follows its training recipe in the reference share range (0 to 0.3), the mask
+  ratio range (0 to 1), the condition drop (0.1, the reference dropped with the transcript) and the
+  weighting of the cross-entropy by codec level (the weights themselves are this model's own).
+Source: https://github.com/k2-fsa/OmniVoice
+
+Name: ZipVoice
+License: Apache License 2.0
+Copyright: Copyright 2022-2024 Xiaomi Corp. (authors: Daniel Povey, Zengwei Yao, Wei Kang, Han Zhu)
+Taken: The gate that merges each hourglass stage back into the full-rate stream (BypassGate in
+  hourglass_layers.py: its formula, its initial value and the name of its parameter) follows the bypass
+  module of ZipVoice's Zipformer (zipvoice/models/modules/zipformer.py). The arrangement around it, in which
+  each lower-rate stage is downsampled straight from the full-rate stream, run, upsampled and merged back by
+  that gate (ResampleTap in hourglass_layers.py), follows the Zipformer's downsampled encoder stacks in the
+  same file; the resamplers themselves are this repository's own.
+Source: https://github.com/k2-fsa/ZipVoice
+
+Name: DELTA-TTS
+License: Apache License 2.0
+Copyright: Copyright 2026 Junwon Moon
+Taken: ConvModule in hourglass_layers.py is adapted from DELTA-TTS's convolution module (ConvModule in
+  delta_tts/model.py): the same layers in the same order under the same names (norm, pw1, glu, dw, dw_norm,
+  act, pw2), added back to the input. Changed here: an RMS norm as the first norm, an inner width of
+  bottleneck_ratio times the model width, padded frames zeroed before the depthwise convolution and on the
+  branch output, and no dropout.
+Source: https://github.com/slpr-lab/DELTA-TTS
+
+Name: faster-whisper
+License: MIT License
+Copyright: Copyright (c) 2023 SYSTRAN
+Taken: decode_audio_16k in hourglass_audio.py is adapted from faster_whisper.audio.decode_audio and its
+  helpers _ignore_invalid_frames, _group_frames and _resample_frames (the PyAV decode, the frame grouping
+  and the int16 resampling), without the garbage collection after each call. Its licence notice is
+  reproduced at the end of this file and in hourglass_audio.py. The speech-timestamp options in
+  hourglass_audio.py keep faster_whisper.vad's defaults (no minimum speech length, 2 s minimum silence,
+  400 ms padding) and its framing (the audio padded with 512 - n mod 512 zeros, and the last 64 samples of
+  the last window set to zero).
+Source: https://github.com/SYSTRAN/faster-whisper
+
+Name: Silero VAD
+License: MIT License
+Copyright: Copyright (c) 2020-present Silero Team
+Taken: silero_vad/silero_vad_16k_op15.onnx, Silero VAD's v6.0 model, included unchanged from
+  src/silero_vad/data/ at commit fba061dc5559f696e62171e9a0741782b0fdc23c (tag v6.0), with the project's
+  licence file (silero_vad/LICENSE). hourglass_audio.py runs it with onnxruntime one 512-sample window at a
+  time, with 64 samples of the previous window as context and the model state carried over, as the
+  project's OnnxWrapper does, and its speech-timestamp procedure is adapted from get_speech_timestamps in
+  src/silero_vad/utils_vad.py at the same commit. The speech share of the length rule (speech_ratio) uses
+  it.
+Source: https://github.com/snakers4/silero-vad
+
+Name: DeepFilterNet
+License: MIT License or Apache License 2.0, at your option
+Copyright: Copyright (c) 2021 Hendrik Schröter
+Taken: The DeepFilterNet3 model files in dfn3/ (enc.onnx, erb_dec.onnx and df_dec.onnx), included unchanged
+  from models/DeepFilterNet3_onnx.tar.gz at commit 7b14b895fe7fc42cab72b4a4c1e49c982bd6404b, with the
+  project's licence files (dfn3/LICENSE-MIT, dfn3/LICENSE-APACHE). They are used only by the optional
+  ref_denoise=True. hourglass_denoise.py reimplements in numpy, with the parameters of DeepFilterNet3's
+  configuration, the processing DeepFilterNet runs around these models (libDF, and the enhance.py,
+  deepfilternet3.py and multiframe.py modules of its df package): the short-time analysis and synthesis,
+  the ERB and complex features with their running normalisation, the feature shift, the ERB gains, the deep
+  filter and the attenuation limit.
+Source: https://github.com/Rikorose/DeepFilterNet
+
+Name: torchaudio
+License: BSD 2-Clause License
+Copyright: Copyright (c) 2017 Facebook Inc. (Soumith Chintala)
+Taken: resample in hourglass_denoise.py is a copy of torchaudio.functional.resample at its default settings
+  (the windowed-sinc kernel and its application); the licence notice is kept in that file.
+Source: https://github.com/pytorch/audio
+
+Name: MOSS-Audio-Tokenizer
+License: Apache License 2.0
+Copyright: Copyright 2026 OpenMOSS and the HuggingFace Inc. team
+Taken: The model is not included: the processor downloads it, code and weights, from its own repository at
+  the revision pinned in config.json (codec_revision) and calls its encode and decode methods.
+  hourglass_codec_launches.py reproduces, from its modeling_moss_audio_tokenizer.py at that revision, the
+  forward of the Transformer stacks, of their layers (the layer norms, the feed-forward layers, the layer
+  scales and the residual adds) and of their attention modules (the in and out projections, the rotary
+  embedding and the causal window mask) and the forward and decode_codes of the residual LFQ quantizer and
+  of its levels (the weight-normalised 1x1 convolutions, the codebook distance and the codebook lookup),
+  with the same operations in the same order. It computes the rotary tables and the attention mask once per
+  stack call instead of once per layer, and the quantizer's weight-normalised weights, normalised codebooks
+  and their squared norms once per device instead of once per call. While the CUDA operators of
+  hourglass-kernels are attached, the rotation, and the residual adds after the layer scales where their
+  tensors are contiguous, are computed by them with the same roundings. It puts these in place of the
+  codec's own on the loaded codec, and only when the codec's modeling file has that revision's sha256.
+Source: https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer
+
+Name: kernel-builder
+License: Apache License 2.0
+Taken: hourglass-kernels/flake.nix is the flake of kernel-builder's project template (kernel-builder init;
+  the file kernel-builder/src/init/templates/flake.nix of the kernels repository), with this project's
+  description and with its input set to the kernel-builder release v0.19.1, which flake.lock fixes to one
+  commit. The build in hourglass-kernels/build/ was made with that release (see hourglass-kernels/BUILD.md).
+Source: https://github.com/huggingface/kernels
+
+Name: PyTorch
+License: BSD 3-Clause License
+Taken: The compiled file in hourglass-kernels/build/ holds code compiled from the C++ headers of PyTorch
+  2.11.0 (ATen, c10 and torch/library.h) that hourglass-kernels/csrc/ops.cu and hourglass-kernels/torch-ext
+  include; no PyTorch source file is included. Its licence notice, which must travel with that binary, is
+  reproduced under Licence notices below.
+Source: https://github.com/pytorch/pytorch
+
+Name: Twemoji
+License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+Copyright: Copyright 2019 Twitter, Inc and other contributors
+Taken: assets/hourglass.svg, the Twemoji graphic of U+23F3 (hourglass with flowing sand), included unchanged
+  from assets/svg/23f3.svg at commit 7a3dad4a4da30497093dab22eafba135f02308e1 (tag v14.0.2). The demo badge
+  of the model card shows it as its icon, encoded in the badge's address.
+Source: https://github.com/twitter/twemoji
+
+
+Methods and ideas
+-----------------
+
+Name: F5-TTS
+License: MIT License
+Taken: Method only, no code: zero-shot voice cloning as masked infilling, in which the reference frames are
+  given, the frames to generate are masked, and the transcript is the reference transcript followed by the
+  text to say (hourglass_sampler.py, modeling_hourglass.py); the unguided branch of the guidance hides the
+  reference audio, as F5-TTS's unconditional branch does (hourglass_sampler.py); and a text too long for one
+  sequence is cut at punctuation into pieces, each synthesised on the same reference and joined with a
+  crossfade, as F5-TTS's inference does (and the inference of OmniVoice and Raon-OpenTTS, which split long
+  texts the same way) (hourglass_text.py, hourglass_audio.py); the text-to-speech training objective learns
+  the same masked infilling (training_hourglass.py).
+Source: https://github.com/SWivid/F5-TTS
+
+Name: Raon-OpenTTS
+License: Apache License 2.0
+Taken: Method only, no code: the length estimate is capped by a characters-per-second rate
+  (hourglass_text.py).
+Source: https://github.com/krafton-ai/Raon-OpenTTS
+
+Name: Conformer
+License: not applicable (method from a paper)
+Taken: Method only: ConvModule in hourglass_layers.py, the convolution module after each block, follows the
+  convolution module of the Conformer as described in "Conformer: Convolution-augmented Transformer for
+  Speech Recognition".
+Source: https://arxiv.org/abs/2005.08100
+
+Name: MaskGIT
+License: not applicable (method from a paper)
+Taken: Method only: masked cells are filled over several model calls in order of confidence
+  (hourglass_sampler.py).
+Source: https://arxiv.org/abs/2202.04200
+
+Name: Classifier-free guidance
+License: not applicable (method from a paper)
+Taken: Method only: with guidance on (the default for speech synthesis), each model call combines the
+  outputs of a conditional and an unconditional branch of the same model (hourglass_sampler.py); the
+  audio-side guidance of the recognition fallback does the same (hourglass_asr.py); the text-to-speech
+  training objective drops the transcript, and the reference with it, on a share of rows
+  (training_hourglass.py).
+Source: https://arxiv.org/abs/2207.12598
+
+Name: LLaDA
+License: not applicable (method from a paper)
+Taken: Method only: in training, each masked token's cross-entropy is weighted by 1/t, t being the mask
+  ratio that hid it; the recognition objective masks only the transcript slots, at a mask ratio drawn
+  uniformly for each row, and fills the slots after the transcript with EOS and trains on them as on any
+  other token, as LLaDA's supervised fine-tuning masks and pads its responses (training_hourglass.py).
+Source: https://arxiv.org/abs/2502.09992
+
+Name: MDM-ASR
+License: not applicable (method from a paper)
+Taken: Method only: the position-biased, entropy-bounded slot choice of speech recognition
+  (hourglass_asr.py).
+Source: https://arxiv.org/abs/2602.18952
+
+Name: ReMDM
+License: not applicable (method from a paper)
+Taken: Method only: the re-masking loop near the end of a recognition decode (hourglass_asr.py).
+Source: https://arxiv.org/abs/2503.00307
+
+
+Licence notices
+---------------
+
+iLLaDA-8B-Base, OmniVoice, ZipVoice, DELTA-TTS, MOSS-Audio-Tokenizer and kernel-builder are licensed under
+the Apache License 2.0, whose text is in LICENSE-CODE.
+DeepFilterNet's licence texts are in dfn3/LICENSE-MIT and dfn3/LICENSE-APACHE, and its MIT notice is also
+reproduced in hourglass_denoise.py, together with torchaudio's BSD 2-Clause notice.
+Silero VAD's licence text is in silero_vad/LICENSE, and its notice is also reproduced in hourglass_audio.py.
+
+faster-whisper, for decode_audio_16k in hourglass_audio.py:
+
+MIT License
+
+Copyright (c) 2023 SYSTRAN
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+PyTorch, for the code compiled from its headers into the binary in hourglass-kernels/build/ (the PyTorch
+part of the LICENSE of PyTorch 2.11.0):
+
+From PyTorch:
+
+Copyright (c) 2016-     Facebook, Inc            (Adam Paszke)
+Copyright (c) 2014-     Facebook, Inc            (Soumith Chintala)
+Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+Copyright (c) 2012-2014 Deepmind Technologies    (Koray Kavukcuoglu)
+Copyright (c) 2011-2012 NEC Laboratories America (Koray Kavukcuoglu)
+Copyright (c) 2011-2013 NYU                      (Clement Farabet)
+Copyright (c) 2006-2010 NEC Laboratories America (Ronan Collobert, Leon Bottou, Iain Melvin, Jason Weston)
+Copyright (c) 2006      Idiap Research Institute (Samy Bengio)
+Copyright (c) 2001-2004 Idiap Research Institute (Ronan Collobert, Samy Bengio, Johnny Mariethoz)
+
+From Caffe2:
+
+Copyright (c) 2016-present, Facebook Inc. All rights reserved.
+
+All contributions by Facebook:
+Copyright (c) 2016 Facebook Inc.
+
+All contributions by Google:
+Copyright (c) 2015 Google Inc.
+All rights reserved.
+
+All contributions by Yangqing Jia:
+Copyright (c) 2015 Yangqing Jia
+All rights reserved.
+
+All contributions by Kakao Brain:
+Copyright 2019-2020 Kakao Brain
+
+All contributions by Cruise LLC:
+Copyright (c) 2022 Cruise LLC.
+All rights reserved.
+
+All contributions by Tri Dao:
+Copyright (c) 2024 Tri Dao.
+All rights reserved.
+
+All contributions by Arm:
+Copyright (c) 2021, 2023-2025 Arm Limited and/or its affiliates
+
+All contributions from Caffe:
+Copyright(c) 2013, 2014, 2015, the respective contributors
+All rights reserved.
+
+All other contributions:
+Copyright(c) 2015, 2016 the respective contributors
+All rights reserved.
+
+Caffe2 uses a copyright model similar to Caffe: each contributor holds
+copyright over their contributions to Caffe2. The project versioning records
+all such contribution and copyright details. If a contributor wants to further
+mark their specific copyright on a particular contribution, they should
+indicate their copyright solely in the commit message of the change when it is
+committed.
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the names of Facebook, Deepmind Technologies, NYU, NEC Laboratories America
+   and IDIAP Research Institute nor the names of its contributors may be
+   used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
