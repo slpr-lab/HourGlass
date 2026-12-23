@@ -1,0 +1,3 @@
+# /audio-range/ is the byte-range path that Safari and iOS browsers use (functions/audio-range/[[path]].js).
+# When Functions do not run, it serves the same static file as /audio/.
+/audio-range/* /audio/:splat 200

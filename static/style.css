@@ -1,0 +1,1142 @@
+/* HourGlass demo page: a few additions on top of Bootstrap 5.3. */
+
+:root {
+  --hg-ink: #1d2433;
+  --hg-muted: #5c6878;
+  --hg-line: #e2e6ec;
+  --hg-bg: #f5f6f8;
+  --hg-surface: #ffffff;
+  --hg-accent: #1f5aa6;
+  --hg-ink-soft: #3a4352; /* the prompt's transcript: body text a step lighter than the target */
+  /* Unpressed output buttons of ours and the ground truth: tints of their waveform colours under ink text. */
+  --hg-tint-ours: #fdf0e8;
+  --hg-tint-truth: #e3f3f1;
+  /* Waveform of the one-player script (merged-player.js), in the colours of the paper's figures. */
+  --hg-wave-input: #0F9FD5; /* accBlue, audio tokens: the played prompt or ASR input */
+  --hg-wave-ours: #E97232; /* accOrange, HourGlass in every data figure: played output */
+  --hg-wave-baseline: #7E57C2; /* sysPurple, a compared system: played output of a baseline */
+  --hg-wave-truth: #00897B; /* sysTeal: played ground truth */
+  --hg-wave-unplayed: #E7E8E7; /* palGray */
+  --hg-wave-divider: #808080; /* palLine: where the output starts, and the outline of the waveform */
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--hg-bg);
+  color: var(--hg-ink);
+}
+
+/* 16 px side gutter at every width. */
+.container {
+  --bs-gutter-x: 2rem;
+}
+
+/* Header */
+.hero {
+  display: flex;
+  flex-direction: column;
+  background: var(--hg-surface);
+  border-bottom: 1px solid var(--hg-line);
+  padding: 3rem 0 2.25rem;
+  text-align: center;
+}
+
+.hero .title {
+  font-size: clamp(1.6rem, 1.15rem + 2vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  max-width: 46rem;
+  margin: 0 auto 0.9rem;
+}
+
+.authors {
+  font-size: 1.05rem;
+  margin-bottom: 0.2rem;
+}
+
+.affiliation {
+  color: var(--hg-muted);
+  margin-bottom: 0;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* Resource buttons (Paper, Weights, Code): a logo before the label. */
+.resource-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.resource-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* The Hugging Face artwork has a margin inside its box: drawn a little larger, in the same line height. */
+.resource-icon-img {
+  width: 1.3em;
+  height: 1.3em;
+  margin: -0.15em;
+}
+
+/* A button without a URL yet: not a link, so muted and unchanged on hover and press; its logo dimmed too. Its text
+   can be selected and copied ("Paper coming soon"), which Bootstrap's .btn turns off. */
+.resource-link-pending {
+  --bs-btn-color: var(--hg-muted);
+  --bs-btn-bg: var(--hg-surface);
+  --bs-btn-border-color: var(--hg-line);
+  --bs-btn-hover-color: var(--hg-muted);
+  --bs-btn-hover-bg: var(--hg-surface);
+  --bs-btn-hover-border-color: var(--hg-line);
+  --bs-btn-active-color: var(--hg-muted);
+  --bs-btn-active-bg: var(--hg-surface);
+  --bs-btn-active-border-color: var(--hg-line);
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.resource-link-pending .resource-icon-img {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.resource-soon {
+  font-size: 0.8em;
+  font-style: italic;
+}
+
+/* Without scripting the shortcut still sticks to the bottom of the intro. */
+.demo-jump {
+  --jump-size: 3rem;
+  --jump-progress: 0;
+  position: sticky;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  align-self: center;
+  order: 1;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  width: var(--jump-size);
+  height: var(--jump-size);
+  margin-top: 1rem;
+  color: var(--hg-surface);
+  text-decoration: none;
+  touch-action: manipulation;
+  filter: drop-shadow(0 3px 6px #1d24332b);
+}
+
+.demo-jump.is-floating {
+  position: fixed;
+  inset-inline: 0;
+  margin: 0 auto;
+}
+
+/* Fade the last lines behind the centered arrow without intercepting taps. */
+.hero:has(> .demo-jump.is-floating)::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 9;
+  height: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(transparent, #fffffff2 64%, var(--hg-surface));
+  pointer-events: none;
+}
+
+.hero:has(> .demo-jump.is-hidden)::after {
+  opacity: 0;
+}
+
+.demo-jump.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* Move the pill and arrow right by half the added width. The background
+   slides twice as far left inside it, keeping both edges equidistant. */
+.jump-pill {
+  --jump-open: min(1, var(--jump-progress));
+  --jump-travel: calc((50% - var(--jump-size) / 2) * var(--jump-open));
+  position: absolute;
+  right: 0;
+  /* Once open, let the spring overshoot about the center of the whole pill. */
+  transform: translateX(var(--jump-travel)) scaleX(max(1, var(--jump-progress)));
+  display: flex;
+  align-items: center;
+  height: 100%;
+  width: max-content;
+  padding: 0 var(--jump-size) 0 1.125rem;
+  overflow: hidden;
+  border-radius: var(--jump-size);
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.jump-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--hg-ink);
+  transform: translateX(calc(100% - var(--jump-size) - 2 * var(--jump-travel)));
+}
+
+.demo-jump:not(.is-hidden) .jump-pill::before {
+  pointer-events: auto;
+}
+
+.jump-pill span {
+  transform-origin: right center;
+  transform: scale(var(--jump-open));
+  opacity: calc((var(--jump-progress) - 0.44) * 2);
+}
+
+.jump-pill svg {
+  position: absolute;
+  right: calc(var(--jump-size) / 2);
+  transform: translateX(50%);
+  pointer-events: none;
+}
+
+.demo-jump:focus-visible {
+  outline: none;
+  --jump-progress: 1;
+}
+
+.demo-jump:focus-visible .jump-pill,
+.demo-tabs:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .demo-jump:hover {
+    --jump-progress: 1;
+  }
+}
+
+.demo-jump:active .jump-pill::before {
+  background: var(--hg-ink-soft);
+}
+
+/* Bootstrap already smooth-scrolls fragment links when motion is enabled. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero::after {
+    transition: opacity 150ms ease-out;
+  }
+
+  .demo-jump {
+    transition: transform 120ms ease-out, opacity 150ms ease-out, visibility 150ms;
+  }
+
+  .demo-jump:active {
+    transform: scale(0.96);
+  }
+}
+
+.summary {
+  max-width: 46rem;
+  margin: 1.5rem auto 0;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.architecture {
+  max-width: 60rem;
+  margin: 2rem auto 0;
+}
+
+.architecture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* Reserve the diagram's space if the visitor jumps before the SVG loads. */
+  aspect-ratio: auto 501.84 / 301.15;
+}
+
+/* Tabs */
+main {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+}
+
+.demo-tabs {
+  --bs-nav-link-color: var(--hg-accent);
+  scroll-margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 575.98px) {
+  /* One scrollable row of tabs instead of wrapped, overlapping ones; the page itself never scrolls sideways. */
+  .demo-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+
+  .demo-tabs .nav-link {
+    white-space: nowrap;
+  }
+
+  .hero {
+    padding-top: 2rem;
+  }
+}
+
+/* The keyboard hint merged-player.js adds right after the tabs: quiet, on the right, closer to the tabs than to the
+   tab's text. Not shown on touch-only devices. */
+.kb-hint {
+  color: var(--hg-muted);
+  font-size: 0.85rem;
+  margin: -1rem 0 1rem;
+  text-align: right;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .kb-hint {
+    display: none;
+  }
+}
+
+/* Key caps in the hint and in the list of keys: light and outlined, in the text's font. */
+.kb-hint kbd,
+.kb-table kbd {
+  background: var(--hg-surface);
+  border: 1px solid var(--hg-wave-divider);
+  border-bottom-width: 2px;
+  border-radius: 0.25rem;
+  color: var(--hg-ink);
+  font-family: inherit;
+  font-size: 0.85em;
+  padding: 0.05em 0.4em;
+}
+
+/* The list of keys (merged-player.js): a panel in the middle of the viewport over the dimmed page. The dimming is a
+   layer of the ink colour, made translucent; the panel sits above it. Hidden even without Bootstrap's [hidden]
+   rule. */
+.kb-dialog {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1055;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.kb-dialog[hidden] {
+  display: none;
+}
+
+.kb-dialog::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--hg-ink);
+  opacity: 0.5;
+}
+
+.kb-panel {
+  position: relative;
+  width: 100%;
+  max-width: 24rem;
+  max-height: 100%;
+  overflow-y: auto;
+  background: var(--hg-surface);
+  border-radius: 0.5rem;
+  color: var(--hg-ink);
+  padding: 1.25rem 1.5rem;
+}
+
+.kb-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+
+.kb-table {
+  width: 100%;
+  margin-bottom: 1rem;
+  font-size: 0.92rem;
+}
+
+.kb-table th {
+  color: var(--hg-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 0 0 0.35rem;
+}
+
+.kb-table td {
+  border-top: 1px solid var(--hg-line);
+  padding: 0.45rem 0;
+}
+
+.kb-table td:first-child {
+  padding-right: 1rem;
+  white-space: nowrap;
+}
+
+/* The Close button: a pill like the output buttons, at the panel's right. */
+.kb-close {
+  display: block;
+  margin-left: auto;
+  border: 1px solid var(--hg-wave-divider);
+  border-radius: 999px;
+  background: var(--hg-surface);
+  color: var(--hg-ink);
+  font-size: 0.9rem;
+  line-height: 1.3;
+  padding: 0.3rem 1rem;
+}
+
+.kb-close:hover {
+  border-color: var(--hg-ink);
+}
+
+.kb-close:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 2px;
+}
+
+.tab-lead {
+  font-size: 1.05rem;
+  margin-bottom: 0.3rem;
+}
+
+.tab-note {
+  margin-bottom: 0.3rem;
+}
+
+.tab-credit {
+  color: var(--hg-muted);
+  font-size: 0.9rem;
+  margin-bottom: 1.5rem;
+}
+
+/* The notice merged-player.js adds above the tabs' content in Safari on a day over the request limit. */
+.range-notice {
+  background: var(--hg-surface);
+  border: 1px solid var(--hg-line);
+  border-left: 3px solid var(--hg-accent);
+  border-radius: 0.375rem;
+  color: var(--hg-ink-soft);
+  font-size: 0.9rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+/* Sample cards */
+.sample {
+  border-color: var(--hg-line);
+  margin-bottom: 1rem;
+}
+
+.sample .card-body {
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.field-label,
+.player-label,
+.asr-label {
+  color: var(--hg-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+}
+
+.player.ours .player-label,
+.asr-line.ours .asr-label {
+  color: var(--hg-accent);
+}
+
+/* A TTS card's prompt transcript and target text, at every width: each label line (dot, label, description) above
+   its text, so the texts keep the card's width. */
+.card-texts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+  margin: 0 0 1.1rem;
+}
+
+.card-texts > dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.45rem;
+  margin: 0 0 0.1rem;
+}
+
+.card-texts > dd + dt {
+  margin-top: 0.6rem;
+}
+
+/* After PROMPT and TARGET, what the part is ("real recording, the voice to clone"; "generated speech", or "real
+   recording" for the ground truth, set by merged-player.js): lower case, normal spacing, regular weight, muted,
+   quieter than the uppercase label. */
+.field-note {
+  color: var(--hg-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* The dot before PROMPT and TARGET: the colour of that part's square in the player's legend (the same custom
+   properties as .mp-swatch-*), decorative (aria-hidden; the description says what the part is). It shows once the
+   player is built (merged-player.js adds mp-labelled to the card's texts), as the legend it matches exists only
+   then. */
+.field-dot {
+  display: none;
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+}
+
+.card-texts.mp-labelled .field-dot {
+  display: inline-block;
+}
+
+.field-dot-input {
+  background: var(--hg-wave-input);
+}
+
+.field-dot-ours {
+  background: var(--hg-wave-ours);
+}
+
+.field-dot-baseline {
+  background: var(--hg-wave-baseline);
+}
+
+.field-dot-truth {
+  background: var(--hg-wave-truth);
+}
+
+.card-texts > dd {
+  margin: 0;
+}
+
+.target-text {
+  font-size: 1.06rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.target-text,
+.prompt-text,
+.asr-words,
+.asr-raw-text,
+.row-id,
+.metrics {
+  overflow-wrap: anywhere;
+}
+
+.players,
+.baseline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem 1.5rem;
+}
+
+/* Capped so the play button stays near its timeline where a player has the whole card width (ASR, scripts off). */
+audio {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: 2.5rem;
+}
+
+/* One player over one waveform (merged-player.js); it hides the native players it stands for. */
+.players.mp-ready > .mp {
+  grid-column: 1 / -1;
+}
+
+/* The ASR input is one short recording: keep its button, waveform and read-out together. */
+.asr-input > .mp {
+  max-width: 32rem;
+}
+
+.mp-native {
+  display: none !important;
+}
+
+/* A built TTS player that shows its output buttons (merged-player.js sets mp-has-choices) offers every output on
+   its card, so the card's block of the same players is hidden. Without scripts, without the buttons, or
+   when the build fails (the class is removed again), the
+   block shows. */
+.players.mp-has-choices ~ details.baselines {
+  display: none;
+}
+
+.mp-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.mp-play {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hg-ink);
+  color: var(--hg-surface);
+}
+
+.mp-play:focus-visible,
+.mp-wave:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 2px;
+}
+
+/* Focus a mouse press gave (merged-player.js marks the body kb-mouse) shows no ring, also once a key goes down, when
+   Chromium would draw one. A press on a card's text focuses the tab pane, so it is listed too. Focus reached with Tab
+   or moved by the page's up and down arrows keeps its ring. */
+.kb-mouse .mp-play:focus-visible,
+.kb-mouse .mp-choice:focus-visible,
+.kb-mouse .mp-more:focus-visible,
+.kb-mouse .tab-pane:focus-visible {
+  outline: none;
+}
+
+/* Play: a triangle; pause: two bars. */
+.mp-icon {
+  display: block;
+  width: 0;
+  height: 0;
+  margin-left: 0.2rem;
+  border-style: solid;
+  border-width: 0.45rem 0 0.45rem 0.75rem;
+  border-color: transparent transparent transparent currentColor;
+}
+
+.mp.is-playing .mp-icon {
+  width: 0.75rem;
+  height: 0.85rem;
+  margin-left: 0;
+  border-width: 0 0.25rem;
+  border-color: currentColor;
+}
+
+/* The outline shows the extent of the track, whose unplayed bars are faint on white; an outline, unlike a
+   border, leaves the canvas box (and so the drawing and the seek position) as it is. Focus replaces it. */
+.mp-wave {
+  display: block;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 3rem;
+  outline: 1px solid var(--hg-wave-divider);
+}
+
+.mp-wave.is-seekable {
+  cursor: pointer;
+}
+
+.mp-time {
+  flex: none;
+  color: var(--hg-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Swatches in the palette colours; the text stays in ink (the accents are about 3:1 on white). */
+.mp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.35rem 0 0 3.25rem;
+  font-size: 0.85rem;
+}
+
+.mp-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* The chosen output's sample rate after its name, quieter than the name. */
+.mp-rate {
+  color: var(--hg-muted);
+  white-space: nowrap;
+}
+
+.mp-rate:empty {
+  display: none;
+}
+
+.mp-swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 2px;
+}
+
+.mp-swatch-input {
+  background: var(--hg-wave-input);
+}
+
+.mp-swatch-ours {
+  background: var(--hg-wave-ours);
+}
+
+.mp-swatch-baseline {
+  background: var(--hg-wave-baseline);
+}
+
+.mp-swatch-truth {
+  background: var(--hg-wave-truth);
+}
+
+/* The output after the prompt: toggle buttons under the legend, shown by the script. The pressed one is
+   filled and ticked, so it differs by more than colour; its weight does not change, so neither does its width. */
+/* One row per tier (merged-player.js): ours and the ground truth, the strong baselines, the others. Each row wraps
+   on its own; the gap between rows is larger than between the wrapped lines of one row. */
+.mp-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0.6rem 0 0 3.25rem;
+  /* Every pill (an output button or the More toggle) has two equal slots beside its label, so the label sits in the
+     middle: the tick's on the left, the same width empty (or the chevron's) on the right. In em of the pill's text:
+     the tick is about 0.84em wide, so a slot holds it and a gap of about 0.35em before the label. */
+  --mp-edge: 0.45em; /* from the border to the tick, and to the chevron */
+  --mp-slot: 1.2em;
+}
+
+.mp-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+}
+
+.mp-choices[hidden] {
+  display: none;
+}
+
+@media (max-width: 575.98px) {
+  .mp-choices {
+    margin-left: 0;
+  }
+}
+
+.mp-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hg-wave-divider);
+  border-radius: 999px;
+  background: var(--hg-surface);
+  color: var(--hg-ink);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  padding: 0.25rem calc(var(--mp-edge) + var(--mp-slot));
+  text-align: center; /* a label that wraps on a phone keeps each line on the pill's middle, like one-line labels */
+}
+
+.mp-choice[hidden] {
+  display: none;
+}
+
+/* Ours and the ground truth stand out even when not pressed: bold, in a tint and border of their waveform colour
+   (ink text on the tint). Pressed, every button is the same filled pill with the tick, in its unpressed weight. */
+.mp-choice-ours {
+  background: var(--hg-tint-ours);
+  border-color: var(--hg-wave-ours);
+  font-weight: 600;
+}
+
+.mp-choice-truth {
+  background: var(--hg-tint-truth);
+  border-color: var(--hg-wave-truth);
+  font-weight: 600;
+}
+
+.mp-choice:hover {
+  border-color: var(--hg-ink);
+}
+
+.mp-choice[aria-pressed="true"] {
+  background: var(--hg-ink);
+  border-color: var(--hg-ink);
+  color: var(--hg-surface);
+}
+
+/* Every pill holds the tick out of the flow in its left slot, hidden unless pressed, so pressing it changes no width
+   and reflows no row. */
+.mp-choice::before {
+  content: "\2713";
+  content: "\2713" / "";
+  position: absolute;
+  top: 0.25rem;
+  left: var(--mp-edge);
+  visibility: hidden;
+}
+
+.mp-choice[aria-pressed="true"]::before {
+  visibility: visible;
+}
+
+.mp-choice:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 2px;
+}
+
+/* The third row of output buttons starts hidden (the hidden attribute, set by merged-player.js); the More toggle at
+   the end of the row before it shows it. Hidden even without Bootstrap's [hidden] rule. */
+.mp-choice-row[hidden] {
+  display: none;
+}
+
+/* The More toggle: a pill like the output buttons, with the same hidden tick in its left slot and a chevron for its
+   state in its right slot. While the chosen output sits in the hidden row it takes the pressed look of an output
+   button, so the choice stays in sight. */
+.mp-more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--hg-wave-divider);
+  border-radius: 999px;
+  background: var(--hg-surface);
+  color: var(--hg-ink);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  padding: 0.25rem calc(var(--mp-edge) + var(--mp-slot));
+  white-space: nowrap;
+}
+
+.mp-more:hover {
+  border-color: var(--hg-ink);
+}
+
+.mp-more:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 2px;
+}
+
+.mp-more::before {
+  content: "\2713";
+  content: "\2713" / "";
+  position: absolute;
+  top: 0.25rem;
+  left: var(--mp-edge);
+  visibility: hidden;
+}
+
+.mp-more.mp-more-selected {
+  background: var(--hg-ink);
+  border-color: var(--hg-ink);
+  color: var(--hg-surface);
+}
+
+.mp-more.mp-more-selected::before {
+  visibility: visible;
+}
+
+/* A chevron drawn with two borders in the right slot, mirroring the tick: pointing down while the row is hidden,
+   up while it shows (each nudged so the drawn V sits on the label's middle). */
+.mp-more-icon {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--mp-edge) + 0.15em);
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-top: -0.32rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.mp-more[aria-expanded="true"] .mp-more-icon {
+  margin-top: -0.08rem;
+  transform: rotate(-135deg);
+}
+
+.missing {
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+  color: var(--hg-muted);
+}
+
+.prompt-text {
+  color: var(--hg-ink-soft);
+  font-size: 1rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.source {
+  color: var(--hg-muted);
+  font-size: 0.8rem;
+  margin: 0.3rem 0 0;
+}
+
+.split {
+  background: var(--hg-bg);
+  border: 1px solid var(--hg-line);
+  color: var(--hg-muted);
+  font-weight: 500;
+  margin-bottom: 0.75rem;
+}
+
+details.baselines {
+  border-top: 1px solid var(--hg-line);
+  margin-top: 1.1rem;
+  padding-top: 0.8rem;
+}
+
+details.baselines > summary {
+  color: var(--hg-accent);
+  cursor: pointer;
+  font-weight: 600;
+  width: fit-content;
+}
+
+details.baselines[open] > summary {
+  margin-bottom: 0.9rem;
+}
+
+details.more-baselines {
+  border-top: 1px dashed var(--hg-line);
+  margin-top: 1rem;
+  padding-top: 0.7rem;
+}
+
+details.more-baselines > summary {
+  color: var(--hg-accent);
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  width: fit-content;
+}
+
+details.more-baselines[open] > summary {
+  margin-bottom: 0.9rem;
+}
+
+/* ASR cards: the reference and each system's words after normalization, aligned to the reference. */
+.asr-compare {
+  display: grid;
+  gap: 0.9rem;
+  margin: 1rem 0 0;
+}
+
+.asr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  font-weight: inherit;
+  margin-bottom: 0.3rem;
+}
+
+.asr-body {
+  margin: 0;
+}
+
+.asr-head .asr-label {
+  margin-bottom: 0;
+}
+
+.asr-wer {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.asr-words {
+  line-height: 1.75;
+  margin: 0;
+}
+
+/* Marks are told apart by shape (box, strike, underline) and a hidden label, not by colour alone. */
+.w-sub {
+  background: var(--bs-highlight-bg);
+  border: 1px solid var(--hg-muted);
+  border-radius: 3px;
+  color: inherit;
+  padding: 0 0.15em;
+}
+
+.w-del {
+  color: var(--hg-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.w-ins {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.asr-note,
+.asr-missing {
+  color: var(--hg-muted);
+  font-size: 0.88rem;
+  margin: 0.3rem 0 0;
+}
+
+details.asr-raw {
+  font-size: 0.85rem;
+  margin-top: 0.3rem;
+}
+
+details.asr-raw > summary {
+  color: var(--hg-accent);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.asr-raw-text {
+  color: var(--hg-muted);
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
+}
+
+.asr-legend {
+  color: var(--hg-muted);
+  font-size: 0.88rem;
+  margin: -0.25rem 0 1rem;
+}
+
+/* Preview only */
+.picks {
+  background: #fffaf0;
+  border-color: #efd9a7;
+  margin-bottom: 1.5rem;
+}
+
+.picks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.pick-row .form-check-input {
+  margin-top: 0;
+}
+
+.metrics {
+  color: var(--hg-muted);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Footer */
+.site-footer {
+  background: var(--hg-surface);
+  border-top: 1px solid var(--hg-line);
+  font-size: 0.92rem;
+  padding: 2rem 0 3rem;
+}
+
+.site-footer .container {
+  max-width: 52rem;
+}
+
+/* The resource buttons again, first in the footer and aligned with its text. */
+.site-footer .links {
+  justify-content: flex-start;
+  margin: 0 0 1.25rem;
+}
+
+.site-footer h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+}
+
+/* The privacy note's "Show e-mail address" button (static/contact.js): a small outlined pill in the text line. */
+.contact-reveal {
+  border: 1px solid var(--hg-wave-divider);
+  border-radius: 999px;
+  background: var(--hg-surface);
+  color: var(--hg-ink);
+  font-size: 0.85rem;
+  line-height: 1.3;
+  padding: 0.1rem 0.6rem;
+  vertical-align: baseline;
+}
+
+.contact-reveal:hover:not(:disabled) {
+  border-color: var(--hg-ink);
+}
+
+.contact-reveal:focus-visible,
+.contact-address:focus-visible {
+  outline: 3px solid var(--hg-accent);
+  outline-offset: 2px;
+}
+
+.contact-reveal[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.contact-reveal:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.contact-note {
+  color: var(--hg-muted);
+}
+
+.contact-widget {
+  margin: -0.5rem 0 1rem; /* right under the note, whose paragraph ends with the button */
+  min-height: 65px; /* the widget's height, held while its frame loads */
+}
+
+.citation {
+  background: var(--hg-bg);
+  border: 1px solid var(--hg-line);
+  border-radius: 4px;
+  font-size: 0.8rem;
+  padding: 0.75rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
